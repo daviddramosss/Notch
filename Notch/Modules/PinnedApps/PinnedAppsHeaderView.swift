@@ -93,7 +93,7 @@ struct PinnedAppButton: View {
         .popover(isPresented: $showActionsPopover, arrowEdge: .bottom) {
             PinnedAppActionsPopover(app: app, manager: manager, isPresented: $showActionsPopover)
         }
-        .onChange(of: showActionsPopover) { open in
+        .onChange(of: showActionsPopover) { _, open in
             viewModel.isMenuOrPopoverOpen = open
         }
         .contextMenu {

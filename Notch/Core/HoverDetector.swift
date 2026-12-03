@@ -62,7 +62,7 @@ class HoverDetector {
     }
 
     private func handleMouseEvent(_ event: NSEvent) {
-        guard let panel = panel, let viewModel = viewModel else { return }
+        guard panel != nil, let viewModel = viewModel else { return }
         
         if viewModel.isMenuOrPopoverOpen {
             return

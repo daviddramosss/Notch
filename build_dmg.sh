@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Script de Empaquetado y Distribución: NotchPanel
-# Genera NotchPanel_Release.dmg con soporte drag-and-drop y Hardened Runtime
+# Genera NotchPanel.dmg con soporte drag-and-drop y Hardened Runtime
 # ==============================================================================
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,7 @@ CONFIGURATION="Release"
 BUILD_DIR="$PROJECT_DIR/build"
 ARCHIVE_PATH="$BUILD_DIR/NotchPanel.xcarchive"
 DMG_STAGING="$BUILD_DIR/dmg_staging"
-DMG_NAME="NotchPanel_Release.dmg"
+DMG_NAME="NotchPanel.dmg"
 FINAL_DMG="$PROJECT_DIR/$DMG_NAME"
 
 echo "==> 1. Purgando caché de compilación..."

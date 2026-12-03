@@ -3,6 +3,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import UniformTypeIdentifiers
 
 @MainActor
 class PinnedAppsManager: ObservableObject {
@@ -45,10 +46,9 @@ class PinnedAppsManager: ObservableObject {
         config.activates = true
         
         NSWorkspace.shared.openApplication(at: url, configuration: config) { [weak self] _, error in
-            if error == nil {
-                Task { @MainActor in
-                    self?.updateRunningStatus()
-                }
+            guard error == nil, let manager = self else { return }
+            Task { @MainActor in
+                manager.updateRunningStatus()
             }
         }
     }
@@ -107,7 +107,7 @@ class PinnedAppsManager: ObservableObject {
         if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier) {
             return NSWorkspace.shared.icon(forFile: appURL.path)
         }
-        return NSWorkspace.shared.icon(forFileType: "app")
+        return NSWorkspace.shared.icon(for: .applicationBundle)
     }
     
     func updateRunningStatus() {
@@ -125,9 +125,11 @@ class PinnedAppsManager: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-               let bundleID = app.bundleIdentifier {
-                self?.runningBundleIDs.insert(bundleID)
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier,
+                  let manager = self else { return }
+            MainActor.assumeIsolated {
+                _ = manager.runningBundleIDs.insert(bundleID)
             }
         }
         
@@ -136,9 +138,11 @@ class PinnedAppsManager: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-               let bundleID = app.bundleIdentifier {
-                self?.runningBundleIDs.remove(bundleID)
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier,
+                  let manager = self else { return }
+            MainActor.assumeIsolated {
+                _ = manager.runningBundleIDs.remove(bundleID)
             }
         }
         

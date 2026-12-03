@@ -3,7 +3,7 @@
 <h1>NotchPanel</h1>
 <p><strong>An iPhone-style Dynamic Island for macOS — built natively with Swift, SwiftUI, and AppKit.</strong></p>
 <p>
-<img src="https://img.shields.io/badge/macOS-13%2B-000000?style=flat&logo=apple&logoColor=white" alt="macOS 13+" />
+<img src="https://img.shields.io/badge/macOS-14%2B-000000?style=flat&logo=apple&logoColor=white" alt="macOS 14+" />
 <img src="https://img.shields.io/badge/Swift-5%2B-F05138?style=flat&logo=swift&logoColor=white" alt="Swift 5+" />
 <img src="https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-0A84FF?style=flat" alt="SwiftUI + AppKit" />
 <img src="https://img.shields.io/badge/Dependencies-0-34C759?style=flat" alt="Zero Dependencies" />
@@ -74,18 +74,18 @@ NotchPanel is built with **zero third-party dependencies**—relying exclusively
 
 ---
 
-## Installation (macOS 13+)
+## Installation (macOS 14+)
 
 ### Option 1: Download Prebuilt App
 1. Go to the **[Releases](https://github.com/daviddramosss/Notch/releases)** page and download the latest **`NotchPanel.dmg`**.
 2. Open the `.dmg` installer and drag **NotchPanel** into your **Applications** folder.
 3. **First launch:** Because this is an open-source project distributed outside the paid Apple Developer notarization program, macOS Gatekeeper will ask for confirmation the first time you open it:
-   - **macOS 13–14:** Right-click **NotchPanel** in Applications → **Open** → confirm.
+   - **macOS 14:** Right-click **NotchPanel** in Applications → **Open** → confirm.
    - **macOS 15+:** Try opening the app, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 4. Hover over the MacBook camera notch to expand the panel and click the top-right **gear icon** to customize your widgets.
 
 ### Option 2: Build from Source
-**Requirements:** macOS 13.0+ and Xcode 15+.
+**Requirements:** macOS 14.0+ and Xcode 15+.
 
 ```bash
 git clone https://github.com/daviddramosss/Notch.git
