@@ -1,18 +1,15 @@
 <div align="center">
-  <img src="Notch/Assets.xcassets/AppIcon.appiconset/Icon.png" alt="NotchPanel App Icon" width="128" height="128" />
-
-  <h1>NotchPanel</h1>
-
-  <p><strong>An iPhone-style Dynamic Island for macOS — built natively with Swift, SwiftUI, and AppKit.</strong></p>
-
-  <p>
-    <img src="https://img.shields.io/badge/macOS-13%2B-000000?style=flat&logo=apple&logoColor=white" alt="macOS 13+" />
-    <img src="https://img.shields.io/badge/Swift-5%2B-F05138?style=flat&logo=swift&logoColor=white" alt="Swift 5+" />
-    <img src="https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-0A84FF?style=flat" alt="SwiftUI + AppKit" />
-    <img src="https://img.shields.io/badge/Dependencies-0-34C759?style=flat" alt="Zero Dependencies" />
-    <a href="https://github.com/daviddramosss/Notch/releases"><img src="https://img.shields.io/github/v/release/daviddramosss/Notch?style=flat&color=5856D6" alt="Latest Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat" alt="MIT License" /></a>
-  </p>
+<img src="Notch/Assets.xcassets/AppIcon.appiconset/Icon.png" alt="NotchPanel App Icon" width="128" height="128" />
+<h1>NotchPanel</h1>
+<p><strong>An iPhone-style Dynamic Island for macOS — built natively with Swift, SwiftUI, and AppKit.</strong></p>
+<p>
+<img src="https://img.shields.io/badge/macOS-13%2B-000000?style=flat&logo=apple&logoColor=white" alt="macOS 13+" />
+<img src="https://img.shields.io/badge/Swift-5%2B-F05138?style=flat&logo=swift&logoColor=white" alt="Swift 5+" />
+<img src="https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-0A84FF?style=flat" alt="SwiftUI + AppKit" />
+<img src="https://img.shields.io/badge/Dependencies-0-34C759?style=flat" alt="Zero Dependencies" />
+<a href="https://github.com/daviddramosss/Notch/releases"><img src="https://img.shields.io/github/v/release/daviddramosss/Notch?style=flat&color=5856D6" alt="Latest Release" /></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat" alt="MIT License" /></a>
+</p>
 </div>
 
 ---
@@ -21,7 +18,7 @@ NotchPanel transforms the MacBook hardware notch into a persistent, interactive 
 
 <!-- TODO: Replace with a short screen recording (GIF or GitHub-hosted MP4) showing hover expansion, Nook widgets, AirPods battery dropdown, Pinned Apps, and Tray/AirDrop -->
 <div align="center">
-  <img src="assets/demo.gif" alt="NotchPanel Demo" width="760" />
+<img src="assets/demo.gif" alt="NotchPanel Demo" width="760" />
 </div>
 
 ---
@@ -110,15 +107,6 @@ NotchPanel runs **100% locally on your Mac** with zero analytics, telemetry, or 
 | **Camera** | Powers the live Mirror widget (`AVFoundation`); video is never recorded or saved. |
 | **Bluetooth** | Detects connected AirPods for the header battery indicator (`IOBluetooth` / `IOKit`). |
 | **Automation (Apple Events)** | Reads playback metadata and sends media commands to Spotify and Apple Music. |
-
----
-
-## Roadmap
-
-- [ ] **Idle Resource Optimization:** Dynamically pause media and system monitor polling timers while the panel is collapsed.
-- [ ] **Hot-Plug Multi-Monitor Support:** Automatically recalculate panel geometry when changing display resolutions or connecting external monitors.
-- [ ] **Clipboard Manager:** Lightweight history panel to browse and reuse recent clipboard items directly from the notch.
-- [ ] **Signed & Notarized Releases:** Automated release pipeline with code signing and notarization.
 
 ---
 

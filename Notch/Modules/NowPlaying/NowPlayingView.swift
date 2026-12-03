@@ -129,7 +129,11 @@ struct NowPlayingView: View {
         case .spotify:
             ZStack {
                 Circle().fill(.black).frame(width: 22, height: 22)
-                Image("spotifyLogo").resizable().scaledToFit().frame(width: 16, height: 16)
+                Image("spotifyLogo")
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
             }
         default: EmptyView()
         }
