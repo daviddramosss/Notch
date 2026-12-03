@@ -1,122 +1,124 @@
-# Arquitectura y Hoja de Ruta: Notch Panel (macOS)
+# Architecture & Roadmap: NotchPanel (macOS)
 
-## 1. Justificación de la Arquitectura
+## 1. Architectural Rationale
 
-Notch Panel está diseñado como una utilidad nativa para macOS que emula y amplía el concepto de "Dynamic Island" en la pantalla de los Mac con muesca (notch).
+NotchPanel is designed as a native macOS utility that brings and expands the "Dynamic Island" interaction model to MacBooks with a hardware notch (and gracefully adapts to external or non-notch displays).
 
-Para lograr una integración fluida con el sistema operativo sin penalizar el rendimiento ni introducir artefactos visuales, se implementa una **arquitectura híbrida (AppKit + SwiftUI)** estructurada bajo el patrón **MVVM (Model-View-ViewModel)** y un sistema modular desacoplado:
+To achieve smooth OS-level integration without sacrificing performance or introducing visual artifacts, the app uses a **hybrid architecture (AppKit + SwiftUI)** structured around **MVVM (Model–View–ViewModel)** and a decoupled modular registry:
 
-* **AppKit (`NSPanel`, `NSWindowController`, `HoverDetector`):** Gestiona los aspectos de bajo nivel del sistema de ventanas.
-  * Configuración de ventana sin bordes (`borderless`), no activable (`nonactivatingPanel`) y flotante a nivel de barra de estado (`.statusBar`).
-  * Cálculo geométrico del marco físico del notch a través de las APIs de hardware de `NSScreen` (`auxiliaryTopLeftArea`, `auxiliaryTopRightArea`).
-  * Monitorización global y local de eventos del cursor mediante `NSEvent` para controlar expansiones, colapsos y protección de ventanas emergentes (popovers).
-  * Control de ciclo de vida de instancia única mediante `NSRunningApplication`.
-* **SwiftUI:** Actúa como motor declarativo de renderizado visual de la interfaz. Dibuja el panel, las pestañas de navegación (Nook, Tray), los contenedores elásticos y los widgets.
-* **Capa Modular (Registry + Managers):** Cada funcionalidad opera de forma aislada a través de un `Manager` especializado (lógica de negocio e integración con APIs del sistema), un estado observable y vistas de presentación.
-
----
-
-## 2. Estado del Plan de Desarrollo
-
-### Fases Completadas
-
-* **Fase 1: Núcleo, Geometría y Detección de Hover:**
-  * Supresión de ventanas estándar y configuración de `NSPanel` flotante sin marco.
-  * Detección geométrica del notch físico con fallback para monitores externos o Macs sin muesca.
-  * Detección de hover y clics mediante `NSEvent.addGlobalMonitorForEvents` y `addLocalMonitorForEvents`.
-  * Animación fluida con interpolación continua de esquinas (`cornerCurve = .continuous`).
-
-* **Fase 2: Arquitectura Modular y Ajustes:**
-  * Implementación de `WidgetRegistry` para el registro dinámico de widgets.
-  * Panel nativo de ajustes (`SettingsView`) con persistencia en `UserDefaults` vía `@AppStorage`.
-  * Personalización de altura, radio de curvatura, modo de activación y orden de widgets.
-
-* **Fase 3: Multimedia y Calendario:**
-  * Integración de `NowPlayingManager` mediante `MRMediaRemoteBridge` (enlace dinámico a funciones de `MediaRemote.framework`) y `DistributedNotificationCenter` para Spotify y Apple Music.
-  * Descarga y caché de carátulas con control de generación para evitar condiciones de carrera.
-  * Integración con `EventKit` en `CalendarWidgetManager` con visualización semanal responsiva según el ancho disponible.
-
-* **Fase 4: Espejo (Cámara), Dropzone y Monitor del Sistema:**
-  * Captura de vídeo en tiempo real mediante `AVCaptureSession` y capa de previsualización con efecto espejo en `CameraView`.
-  * Zona de arrastre de archivos (`DropzoneView`) con soporte para compartir directamente mediante `NSSharingService` (AirDrop).
-  * Monitorización de recursos de hardware (CPU y RAM) mediante llamadas al kernel Mach/Darwin (`host_processor_info`, `host_statistics64`, `sysctlbyname`).
-  * Lectura pasiva de estado de periféricos conectados (AirPods) mediante `IOBluetooth`.
-
-* **Fase 5: Módulo de Aplicaciones Ancladas (Pinned Apps) y Estabilización:**
-  * Acceso directo a aplicaciones configurables en el ala izquierda del panel.
-  * Límite estricto de hasta 2 aplicaciones visibles para preservar la simetría y evitar solapamientos con el área de la cámara.
-  * Detección en tiempo real de aplicaciones en ejecución y soporte para control de procesos: cerrar (`terminate`), forzar salida (`forceTerminate`), ocultar, reiniciar y revelar en Finder.
-  * Menú de acciones en doble clic y menú contextual estándar en clic secundario.
-
-* **Fase 6: Correcciones Críticas de Sistema:**
-  * Blindaje del detector de hover (`HoverDetector`) durante la apertura de ventanas secundarias y popovers para evitar colapsos inesperados.
-  * Control de proceso único en `AppDelegate` para suprimir instancias redundantes al iniciar con el sistema o compilar desde Xcode.
-  * Flujo de permisos unificado en `PermissionsManager` ejecutado una única vez en el primer arranque, evitando solicitudes repetitivas.
-
-### Fases Pendientes
-
-1. **Optimización de Recursos en Reposo y Multi-Monitor:**
-   * Suspensión dinámica de temporizadores (reproducción multimedia y monitor del sistema) mientras el panel permanezca colapsado.
-   * Manejo adaptativo ante cambios de resolución de pantalla o reconexión de monitores secundarios en caliente.
-2. **Empaquetado y Distribución:**
-   * Configuración de firma de código (*Code Signing*) para exportación independiente.
-   * Limpieza de artefactos de depuración y generación del archivo `.dmg` / `.app` distribuible.
+* **AppKit (`NSPanel`, `PanelWindowController`, `HoverDetector`):** Handles low-level windowing and system event infrastructure.
+  * Configures a borderless (`.borderless`), non-activating (`.nonactivatingPanel`), full-size content window floating at the `.statusBar` level.
+  * Computes the exact physical notch geometry via `NSScreen` hardware APIs (`auxiliaryTopLeftArea`, `auxiliaryTopRightArea`), with a centered fallback for displays without a notch.
+  * Tracks global and local pointer events via `NSEvent` to orchestrate panel expansion, collapse, and popover/menu collapse protection.
+  * Enforces single-instance lifecycle management via `NSRunningApplication`.
+* **SwiftUI:** Acts as the declarative rendering engine for the UI—drawing the panel shell, navigation tabs (**Nook** and **Tray**), elastic containers, settings window, and widgets.
+* **Modular Layer (`WidgetRegistry` + Managers):** Each feature operates in isolation through a dedicated `Manager` (business logic and system API integration), observable state, and presentation views.
 
 ---
 
-## 3. Estructura del Proyecto
+## 2. Development Status
+
+### Completed Phases
+
+* **Phase 1: Core Windowing, Geometry & Hover Detection**
+  * Suppressed standard app windows and configured a floating, frameless `NSPanel`.
+  * Implemented physical notch geometry detection with automatic fallback for external monitors and non-notch Macs.
+  * Built global and local hover/click detection using `NSEvent.addGlobalMonitorForEvents` and `addLocalMonitorForEvents`.
+  * Added smooth expand/collapse animations with continuous corner interpolation (`cornerCurve = .continuous`).
+
+* **Phase 2: Modular Architecture & Preferences**
+  * Built `WidgetRegistry` for dynamic widget registration, ordering, and lifecycle control (`activate`/`deactivate`).
+  * Implemented a native preferences window (`SettingsView`) backed by `UserDefaults` via `@AppStorage`.
+  * Added customization for expanded height, corner radius, background style, activation behavior, and widget ordering.
+
+* **Phase 3: Media Controls & Calendar**
+  * Built `NowPlayingManager` using `MRMediaRemoteBridge` (dynamic C-API loading of `MediaRemote.framework` via `dlopen`/`dlsym`) alongside `DistributedNotificationCenter` and `NSAppleScript` for Spotify and Apple Music.
+  * Added album artwork downloading and caching with generation tracking to prevent race conditions.
+  * Integrated `EventKit` in `CalendarWidgetManager` with a responsive weekly/daily layout that adapts to available width.
+
+* **Phase 4: Camera Mirror, DropZone & System Monitor**
+  * Built real-time video preview with `AVCaptureSession` and a mirrored `AVCaptureVideoPreviewLayer` inside `CameraView`.
+  * Created the **Tray** file dropzone (`DropzoneView`) supporting temporary drag-and-drop storage and instant AirDrop sharing via `NSSharingService`.
+  * Implemented live CPU and RAM monitoring via Mach/Darwin kernel calls (`host_processor_info`, `host_statistics64`, `sysctlbyname`).
+  * Added passive Bluetooth device monitoring (`IOBluetooth`) and AirPods left/right/case battery reading via `IOKit` (`AppleDeviceManagementHIDEventService`).
+
+* **Phase 5: Pinned Apps & Stabilization**
+  * Added configurable app shortcuts on the left wing of the panel header.
+  * Enforced a maximum of 2 visible pinned apps to preserve visual symmetry and avoid colliding with the camera notch area.
+  * Implemented real-time running-state detection (`NSWorkspace`) and process actions: quit (`terminate`), force quit (`forceTerminate`), hide, relaunch, and reveal in Finder.
+  * Added quick action popovers and standard context menus.
+
+* **Phase 6: Critical System Hardening**
+  * Shielded `HoverDetector` while secondary windows, menus, or popovers are open to prevent unexpected panel collapses.
+  * Added single-instance enforcement in `AppDelegate` to eliminate duplicate instances on login or Xcode launches.
+  * Unified TCC permission handling in `PermissionsManager` to run sequentially once on first launch, preventing overlapping or repeated system prompts.
+
+### Planned Phases
+
+1. **Idle Resource Optimization & Dynamic Multi-Monitor Support**
+   * Dynamically suspend polling timers (media playback and system monitor) while the panel is collapsed.
+   * React smoothly to display resolution changes and hot-plugged external monitors.
+2. **Clipboard Manager**
+   * Add a lightweight clipboard history module accessible directly from the notch.
+3. **Packaging & Distribution**
+   * Configure code signing and notarization for standalone distribution.
+   * Automate clean `.dmg` / `.app` release builds.
+
+---
+
+## 3. Project Structure
 
 ```text
 Notch/
-├── NotchPanelApp.swift                    Entry point (@main), delega en AppDelegate
-├── NotchPanelView.swift                   Vista raíz en SwiftUI (cabecera, pestañas y widgets)
-├── Info.plist                             Permisos del sistema (Cámara, Calendario, AppleEvents)
-├── Assets.xcassets                        Recursos gráficos e iconos del sistema
+├── NotchPanelApp.swift                    Entry point (@main), delegates lifecycle to AppDelegate
+├── NotchPanelView.swift                   Root SwiftUI view (header, Nook/Tray tabs, widget layout)
+├── Info.plist                             System metadata & privacy usage descriptions
+├── Assets.xcassets                        App icon and visual assets
 │
 ├── Core/
-│   ├── AppDelegate.swift                  Ciclo de vida, control de instancia única y StatusItem
-│   ├── PanelWindowController.swift        Gestión de geometría, nivel de ventana y animación de NSPanel
-│   ├── PanelViewModel.swift               Estado reactivo (isExpanded, isMenuOrPopoverOpen, dimensiones)
-│   └── HoverDetector.swift                Rastreo global/local de eventos de cursor y prevención de colapso
+│   ├── AppDelegate.swift                  App lifecycle, single-instance guard, and menu bar StatusItem
+│   ├── PanelWindowController.swift        Notch geometry, window level, and NSPanel expand/collapse animation
+│   ├── PanelViewModel.swift               Reactive panel state (isExpanded, isMenuOrPopoverOpen, dimensions)
+│   └── HoverDetector.swift                Global/local pointer tracking and popover collapse protection
 │
 ├── Docs/
-│   └── Architecture.md                    Documentación técnica del proyecto
+│   └── Architecture.md                    Technical architecture documentation
 │
 ├── Infrastructure/
-│   ├── AppSettings.swift                  Persistencia de configuraciones mediante @AppStorage
-│   └── WidgetRegistry.swift               Registro y ciclo de vida de los módulos activos
+│   ├── AppSettings.swift                  Persistent user preferences via @AppStorage / UserDefaults
+│   └── WidgetRegistry.swift               Central widget registry, ordering, and lifecycle orchestration
 │
 ├── Modules/
-│   ├── WidgetProtocol.swift               Protocolo base para widgets (id, title, activate, deactivate)
+│   ├── WidgetProtocol.swift               Base widget contract (id, title, activate, deactivate)
 │   ├── Calendar/
-│   │   ├── CalendarWidgetManager.swift    Lógica de integración con EventKit
-│   │   └── CalendarView.swift             Renderizado del calendario y lista de eventos
+│   │   ├── CalendarWidgetManager.swift    EventKit integration and event fetching
+│   │   └── CalendarView.swift             Responsive calendar and upcoming events UI
 │   ├── Camera/
-│   │   ├── CameraManager.swift            Control de sesión AVCaptureSession
-│   │   └── CameraView.swift               Contenedor NSViewRepresentable con previsualización
+│   │   ├── CameraManager.swift            AVCaptureSession lifecycle management
+│   │   └── CameraView.swift               NSViewRepresentable mirrored camera preview
 │   ├── DropZone/
-│   │   ├── DropzoneManager.swift          Gestión de archivos arrastrados y servicio AirDrop
-│   │   └── DropzoneView.swift             Interfaz visual de recepción de archivos
+│   │   ├── DropzoneManager.swift          Drag-and-drop file shelf state and AirDrop sharing service
+│   │   └── DropzoneView.swift             Tray drop targets for files and AirDrop
 │   ├── NowPlaying/
-│   │   ├── MRMediaRemoteBridge.swift      Carga dinámica de funciones privadas de MediaRemote
-│   │   ├── NowPlayingManager.swift        Control de estado multimedia, metadatos y carátulas
-│   │   └── NowPlayingView.swift           Controles de reproducción, progreso e información de pista
+│   │   ├── MRMediaRemoteBridge.swift      Dynamic C bridge to MediaRemote.framework (dlopen/dlsym)
+│   │   ├── NowPlayingManager.swift        Playback state, metadata, and artwork caching
+│   │   └── NowPlayingView.swift           Media playback controls, progress, and track details
 │   ├── PinnedApps/
-│   │   ├── PinnedApp.swift                Modelo de datos de aplicaciones ancladas
-│   │   ├── PinnedAppsManager.swift        Lanzamiento, consulta de estado y terminación de procesos
-│   │   └── PinnedAppsHeaderView.swift     Iconos en cabecera (máx. 2) y popover de acciones
+│   │   ├── PinnedApp.swift                Pinned application data model
+│   │   ├── PinnedAppsManager.swift        App launching, running-state observers, and process control
+│   │   └── PinnedAppsHeaderView.swift     Header shortcuts (max 2) and action popovers
 │   └── SystemMonitor/
-│       ├── SystemStats.swift              Modelo de datos de métricas de hardware
-│       ├── SystemMonitorManager.swift     Llamadas de bajo nivel (Mach/Darwin) para CPU y memoria
-│       ├── BluetoothManager.swift         Monitorización pasiva de dispositivos Bluetooth (AirPods)
-│       ├── AirPodsInfo.swift              Estructura de datos para estado de batería
-│       ├── AirPodsBatteryReader.swift     Lectura de niveles de carga
-│       ├── AirPodsBatteryDropdown.swift   Vista emergente de niveles de carga
-│       └── SystemHeaderView.swift         Indicadores visuales en la cabecera del panel
+│       ├── SystemStats.swift              Hardware metrics data model
+│       ├── SystemMonitorManager.swift     Mach/Darwin kernel calls for CPU and RAM telemetry
+│       ├── BluetoothManager.swift         Passive Bluetooth connection monitoring (AirPods)
+│       ├── AirPodsInfo.swift              AirPods battery state model
+│       ├── AirPodsBatteryReader.swift     IOKit HID reader for left/right/case battery levels
+│       ├── AirPodsBatteryDropdown.swift   Interactive battery breakdown popover
+│       └── SystemHeaderView.swift         Header telemetry indicators
 │
 ├── Permissions/
-│   └── PermissionsManager.swift           Orquestación centralizada y secuencial de permisos TCC
+│   └── PermissionsManager.swift           Centralized, sequential TCC permission orchestration
 │
 └── Settings/
-    └── SettingsView.swift                 Ventana de preferencias modular
+    └── SettingsView.swift                 Native modular preferences window
 ```
