@@ -63,15 +63,20 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(selectedSection == section ? Color.accentColor.opacity(0.1) : Color.clear)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+    }
+
     private var footer: some View {
         HStack {
-            Text("NotchPanel v1.0").font(.caption).foregroundColor(.secondary)
+            Text("NotchPanel v\(appVersion)").font(.caption).foregroundColor(.secondary)
             Spacer()
             Button { NSApplication.shared.terminate(nil) } label: {
                 HStack(spacing: 6) {

@@ -1,5 +1,5 @@
 // HoverDetector.swift
-// Monitoriza eventos de cursor y clics para expandir o contraer el panel.
+// Monitoriza eventos de cursor, clics y arrastre de archivos para expandir o contraer el panel.
 
 import AppKit
 import Combine
@@ -14,21 +14,25 @@ class HoverDetector {
     
     private var wasInside: Bool = false
     private var expandTimer: Timer?
-
+    
+    // Estado para detectar arrastre activo de archivos sin falsos positivos
+    private var lastDragChangeCount: Int = NSPasteboard(name: .drag).changeCount
+    private var isDraggingFiles: Bool = false
+    
     init(panel: NSPanel, viewModel: PanelViewModel) {
         self.panel = panel
         self.viewModel = viewModel
         setupMonitors()
     }
-
+    
     deinit {
         if let gMonitor = globalMonitor { NSEvent.removeMonitor(gMonitor) }
         if let lMonitor = localMonitor { NSEvent.removeMonitor(lMonitor) }
         expandTimer?.invalidate()
     }
-
+    
     private func setupMonitors() {
-        let eventsToWatch: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseDown]
+        let eventsToWatch: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseDown, .leftMouseUp]
         
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: eventsToWatch) { [weak self] event in
             self?.handleMouseEvent(event)
@@ -39,13 +43,29 @@ class HoverDetector {
             return event
         }
     }
-
-    private func isMouseInside() -> Bool {
+    
+    private func isMouseInside(includeDragApproachZone: Bool = false) -> Bool {
         guard let panel = panel else { return false }
         let mouseLoc = NSEvent.mouseLocation
         
         if panel.frame.contains(mouseLoc) {
             return true
+        }
+        
+        // Al arrastrar un archivo con el panel cerrado, ampliamos la zona por debajo del notch
+        // para abrir el panel antes de tocar el borde superior y evitar activar Mission Control.
+        if includeDragApproachZone, let viewModel = viewModel, !viewModel.isExpanded {
+            let approachWidth = max(panel.frame.width, 320)
+            let approachExtraHeight: CGFloat = 56
+            let approachRect = NSRect(
+                x: panel.frame.midX - approachWidth / 2,
+                y: panel.frame.minY - approachExtraHeight,
+                width: approachWidth,
+                height: panel.frame.height + approachExtraHeight
+            )
+            if approachRect.contains(mouseLoc) {
+                return true
+            }
         }
         
         for window in NSApp.windows where window.isVisible && window != panel {
@@ -60,15 +80,41 @@ class HoverDetector {
         
         return false
     }
-
+    
+    private func updateFileDragState(for event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            lastDragChangeCount = NSPasteboard(name: .drag).changeCount
+            isDraggingFiles = false
+            
+        case .leftMouseDragged:
+            let dragPasteboard = NSPasteboard(name: .drag)
+            if dragPasteboard.changeCount != lastDragChangeCount {
+                lastDragChangeCount = dragPasteboard.changeCount
+                let types = dragPasteboard.types ?? []
+                isDraggingFiles = types.contains(.fileURL)
+                    || types.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType"))
+            }
+            
+        case .leftMouseUp:
+            isDraggingFiles = false
+            
+        default:
+            break
+        }
+    }
+    
     private func handleMouseEvent(_ event: NSEvent) {
         guard panel != nil, let viewModel = viewModel else { return }
+        
+        updateFileDragState(for: event)
         
         if viewModel.isMenuOrPopoverOpen {
             return
         }
         
-        let isInside = isMouseInside()
+        let isFileDragEvent = (event.type == .leftMouseDragged) && isDraggingFiles
+        let isInside = isMouseInside(includeDragApproachZone: isFileDragEvent)
         let mode = AppSettings.shared.activationMode
         
         if event.type == .leftMouseDown {
@@ -80,12 +126,21 @@ class HoverDetector {
                 } else if mode == .hover {
                     setExpanded(true)
                 }
-            } else {
+            } else if !viewModel.isPinned {
                 setExpanded(false)
             }
         }
         
         if event.type == .mouseMoved || event.type == .leftMouseDragged {
+            if isFileDragEvent && isInside {
+                wasInside = true
+                cancelHoverTimer()
+                if !viewModel.isExpanded || viewModel.selectedTab != .tray {
+                    expandForFileDrop()
+                }
+                return
+            }
+            
             if isInside != wasInside {
                 wasInside = isInside
                 
@@ -95,13 +150,28 @@ class HoverDetector {
                     }
                 } else {
                     cancelHoverTimer()
-                    setExpanded(false)
+                    if !viewModel.isPinned {
+                        setExpanded(false)
+                    }
+                }
+            }
+        }
+    }
+    
+    private func expandForFileDrop() {
+        DispatchQueue.main.async { [weak self] in
+            guard let viewModel = self?.viewModel else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
+                viewModel.selectedTab = .tray
+                if !viewModel.isExpanded {
+                    viewModel.isExpanded = true
                 }
             }
         }
     }
     
     private func startHoverTimer() {
+        cancelHoverTimer()
         let delay = AppSettings.shared.hoverExpandDelay
         
         if delay <= 0 {

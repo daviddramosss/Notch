@@ -34,6 +34,7 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     @Published var canControlPlayback: Bool = false
     
     private var progressTimer: Timer?
+    private var initialFetchTask: Task<Void, Never>?
     private var trackStartDate: Date?
     private var trackElapsedAtStart: Double = 0
     
@@ -61,6 +62,8 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     }
     
     func deactivate() {
+        initialFetchTask?.cancel()
+        initialFetchTask = nil
         progressTimer?.invalidate()
         progressTimer = nil
         DistributedNotificationCenter.default().removeObserver(self)
@@ -175,13 +178,13 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
             case unavailable
         }
         
+        private func isAppRunning(bundleID: String) -> Bool {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        }
+        
         private func resolveActiveTarget() -> PlaybackTarget {
-            let spotifyRunning = !NSRunningApplication.runningApplications(
-                withBundleIdentifier: "com.spotify.client"
-            ).isEmpty
-            let musicRunning = !NSRunningApplication.runningApplications(
-                withBundleIdentifier: "com.apple.Music"
-            ).isEmpty
+            let spotifyRunning = isAppRunning(bundleID: "com.spotify.client")
+            let musicRunning = isAppRunning(bundleID: "com.apple.Music")
             
             // Prioriza la fuente que reportan las notificaciones
             switch source {
@@ -229,12 +232,12 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
         self.trackElapsedAtStart = seconds
         if self.isPlaying { self.trackStartDate = Date() }
         
+        let bundleID = (source == .appleMusic) ? "com.apple.Music" : "com.spotify.client"
+        guard isAppRunning(bundleID: bundleID) else { return }
+        
         let appName = (source == .appleMusic) ? "Music" : "Spotify"
         let script = """
-        tell application "System Events" to set isRunning to exists (processes where name is "\(appName)")
-        if isRunning then
-            tell application "\(appName)" to set player position to \(seconds)
-        end if
+        tell application "\(appName)" to set player position to \(seconds)
         """
         
         DispatchQueue.global(qos: .userInitiated).async {
@@ -305,12 +308,18 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     
     // MARK: - Artwork directo de Spotify vía AppleScript
         private func fetchSpotifyArtwork(generation: UInt64) {
+            guard isAppRunning(bundleID: "com.spotify.client") else {
+                fetchArtworkFromiTunes(
+                    title: self.songTitle,
+                    artist: self.artist,
+                    album: self.album,
+                    generation: generation
+                )
+                return
+            }
+            
             let script = """
-            tell application "System Events" to set isRunning to exists (processes where name is "Spotify")
-            if isRunning then
-                tell application "Spotify" to return artwork url of current track
-            end if
-            return ""
+            tell application "Spotify" to return artwork url of current track
             """
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
@@ -369,16 +378,23 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     
     // MARK: - Posición inicial
     private func fetchInitialState() {
-        fetchSpotifyPosition()
+        initialFetchTask?.cancel()
+        initialFetchTask = Task { @MainActor [weak self] in
+            for await isComplete in PermissionsManager.shared.$initialCheckComplete.values {
+                guard !Task.isCancelled else { break }
+                if isComplete {
+                    self?.fetchSpotifyPosition()
+                    break
+                }
+            }
+        }
     }
     
     private func fetchSpotifyPosition() {
+        guard isAppRunning(bundleID: "com.spotify.client") else { return }
+        
         let script = """
-        tell application "System Events" to set isRunning to exists (processes where name is "Spotify")
-        if isRunning then
-            tell application "Spotify" to return (player position as string) & "|" & ((duration of current track / 1000) as string)
-        end if
-        return "0|0"
+        tell application "Spotify" to return (player position as string) & "|" & ((duration of current track / 1000) as string)
         """
         DispatchQueue.global(qos: .background).async { [weak self] in
             var error: NSDictionary?

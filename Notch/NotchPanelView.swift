@@ -3,17 +3,10 @@
 
 import SwiftUI
 
-enum NotchTab {
-    case nook
-    case tray
-}
-
 struct NotchPanelView: View {
     @EnvironmentObject var viewModel: PanelViewModel
     @EnvironmentObject var registry: WidgetRegistry
     @ObservedObject var settings = AppSettings.shared
-    
-    @State private var selectedTab: NotchTab = .nook
     
     var body: some View {
         ZStack(alignment: .top) {
@@ -50,102 +43,135 @@ struct NotchPanelView: View {
     private var expandedContent: some View {
         VStack(spacing: 0) {
             header
+                .frame(height: 28)
                 .padding(.horizontal, 22)
                 .padding(.top, 12)
             
-            if selectedTab == .nook {
-                let activeNookWidgets = registry.orderedWidgets.filter {
-                    registry.activeWidgets.contains($0) && ($0 == .nowPlaying || $0 == .calendar || $0 == .camera)
+            Group {
+                if viewModel.selectedTab == .nook {
+                    nookContent
+                } else {
+                    DropzoneView()
                 }
-                
-                let innerWidth: CGFloat = 680
-                let cameraWidth: CGFloat = 92
-                let dividerWidth: CGFloat = 16
-                let totalDividersWidth = CGFloat(max(0, activeNookWidgets.count - 1)) * dividerWidth
-                
-                let hasCamera = activeNookWidgets.contains(.camera)
-                let fixedPixels = (hasCamera ? cameraWidth : 0) + totalDividersWidth
-                let availableForStretch = max(0, innerWidth - fixedPixels)
-                
-                let stretchables = activeNookWidgets.filter { $0 != .camera }
-                let totalWeight = stretchables.reduce(0.0) { $0 + (settings.widgetWidths[$1.rawValue] ?? 0.3) }
-                
-                HStack(alignment: .center, spacing: 0) {
-                    if !activeNookWidgets.isEmpty {
-                        ForEach(Array(activeNookWidgets.enumerated()), id: \.element) { index, id in
-                            
-                            if id == .camera {
-                                widgetView(for: .camera)
-                                    .frame(width: cameraWidth, height: cameraWidth)
-                                    .clipped()
-                            } else {
-                                let weight = settings.widgetWidths[id.rawValue] ?? 0.3
-                                let fraction = totalWeight > 0 ? (weight / totalWeight) : 1.0
-                                let width = availableForStretch * CGFloat(fraction)
-                                
-                                widgetView(for: id)
-                                    .frame(width: width)
-                                    .clipped()
-                            }
-                            
-                            if index < activeNookWidgets.count - 1 {
-                                Divider()
-                                    .background(Color.white.opacity(0.15))
-                                    .frame(height: 50)
-                                    .padding(.horizontal, dividerWidth / 2)
-                            }
-                        }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    
+    private var nookContent: some View {
+        let activeNookWidgets = registry.orderedWidgets.filter {
+            registry.activeWidgets.contains($0) && ($0 == .nowPlaying || $0 == .calendar || $0 == .camera)
+        }
+        
+        let innerWidth: CGFloat = 680
+        let cameraWidth: CGFloat = 92
+        let dividerWidth: CGFloat = 16
+        let totalDividersWidth = CGFloat(max(0, activeNookWidgets.count - 1)) * dividerWidth
+        
+        let hasCamera = activeNookWidgets.contains(.camera)
+        let fixedPixels = (hasCamera ? cameraWidth : 0) + totalDividersWidth
+        let availableForStretch = max(0, innerWidth - fixedPixels)
+        
+        let stretchables = activeNookWidgets.filter { $0 != .camera }
+        let totalWeight = stretchables.reduce(0.0) { $0 + (settings.widgetWidths[$1.rawValue] ?? 0.3) }
+        
+        return HStack(alignment: .center, spacing: 0) {
+            if !activeNookWidgets.isEmpty {
+                ForEach(Array(activeNookWidgets.enumerated()), id: \.element) { index, id in
+                    
+                    if id == .camera {
+                        widgetView(for: .camera)
+                            .frame(width: cameraWidth, height: cameraWidth)
+                            .clipped()
                     } else {
-                        Text("No hay widgets activos")
-                            .foregroundColor(.white.opacity(0.3))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        let weight = settings.widgetWidths[id.rawValue] ?? 0.3
+                        let fraction = totalWeight > 0 ? (weight / totalWeight) : 1.0
+                        let width = availableForStretch * CGFloat(fraction)
+                        
+                        widgetView(for: id)
+                            .frame(width: width)
+                            .clipped()
+                    }
+                    
+                    if index < activeNookWidgets.count - 1 {
+                        Divider()
+                            .background(Color.white.opacity(0.15))
+                            .frame(height: 50)
+                            .padding(.horizontal, dividerWidth / 2)
                     }
                 }
-                .frame(width: innerWidth)
-                .frame(maxHeight: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 18)
-                
             } else {
-                DropzoneView()
-                    .padding(.bottom, 12)
+                Text("No hay widgets activos")
+                    .foregroundColor(.white.opacity(0.3))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(width: innerWidth)
+        .frame(maxHeight: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 16)
     }
     
     private var header: some View {
         HStack {
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    TabButton(title: "Nook", icon: "macwindow", isSelected: selectedTab == .nook) {
-                        withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .nook }
+                    TabButton(title: "Nook", icon: "macwindow", isSelected: viewModel.selectedTab == .nook) {
+                        withAnimation(.easeInOut(duration: 0.2)) { viewModel.selectedTab = .nook }
                     }
-                    TabButton(title: "Tray", icon: "tray", isSelected: selectedTab == .tray) {
-                        withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .tray }
+                    TabButton(title: "Tray", icon: "tray", isSelected: viewModel.selectedTab == .tray) {
+                        withAnimation(.easeInOut(duration: 0.2)) { viewModel.selectedTab = .tray }
                     }
                 }
                 
                 PinnedAppsHeaderView()
             }
+            
             Spacer()
             
             SystemHeaderView()
-                .padding(.trailing, 16)
+                .padding(.trailing, 10)
             
-            Button {
-                NSApp.activate(ignoringOtherApps: true)
-                NotificationCenter.default.post(name: NSNotification.Name("OpenSettingsWindow"), object: nil)
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 16))
-                    .foregroundColor(.white.opacity(0.5))
-                    .onHover { hovering in
-                        if hovering { NSCursor.pointingHand.push() }
-                        else { NSCursor.pop() }
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        viewModel.isPinned.toggle()
                     }
+                } label: {
+                    Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(viewModel.isPinned ? .accentColor : .white.opacity(0.5))
+                        .rotationEffect(.degrees(viewModel.isPinned ? 0 : 45))
+                        .frame(width: 24, height: 24)
+                        .background(viewModel.isPinned ? Color.white.opacity(0.14) : Color.clear)
+                        .clipShape(Circle())
+                        .onHover { hovering in
+                            if hovering { NSCursor.pointingHand.push() }
+                            else { NSCursor.pop() }
+                        }
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.isPinned ? "Desfijar panel" : "Fijar panel abierto")
+                
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    NotificationCenter.default.post(name: NSNotification.Name("OpenSettingsWindow"), object: nil)
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 15))
+                        .foregroundColor(.white.opacity(0.5))
+                        .frame(width: 24, height: 24)
+                        .onHover { hovering in
+                            if hovering { NSCursor.pointingHand.push() }
+                            else { NSCursor.pop() }
+                        }
+                }
+                .buttonStyle(.plain)
+                .help("Ajustes")
             }
-            .buttonStyle(.plain)
         }
     }
     

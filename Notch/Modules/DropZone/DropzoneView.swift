@@ -9,81 +9,83 @@ struct DropzoneView: View {
     @State private var isTargetedAirDrop = false
     
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 16) {
             
-            //IZQUIERDA: Files Tray
+            // IZQUIERDA: Files Tray
             DropTargetView(
                 isTargeted: $isTargetedFiles,
                 isEmpty: manager.items.isEmpty,
                 icon: "tray",
                 title: "Files Tray",
-                subtitle: "(Arrastra Archivos aqui)"
+                subtitle: "Arrastra archivos aquí"
             ) {
-                // Solo dibujamos los archivos si hay algo
                 if !manager.items.isEmpty {
-                    VStack {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(manager.items) { item in
-                                    VStack {
-                                        Image(nsImage: item.icon)
-                                            .resizable()
-                                            .aspectRatio(contentMode: .fit)
-                                            .frame(width: 32, height: 32)
-                                        Text(item.title)
-                                            .font(.system(size: 10))
-                                            .foregroundColor(.white.opacity(0.7))
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                            .frame(width: 60)
-                                    }
-                                    .foregroundColor(.white)
-                                    .onDrag { return NSItemProvider(object: item.url as NSURL) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(manager.items) { item in
+                                VStack(spacing: 4) {
+                                    Image(nsImage: item.icon)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(width: 32, height: 32)
+                                    Text(item.title)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.75))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .frame(width: 58)
                                 }
+                                .foregroundColor(.white)
+                                .onDrag { return NSItemProvider(object: item.url as NSURL) }
                             }
                         }
-                        .frame(height: 60)
-                        
+                        .padding(.leading, 14)
+                        .padding(.trailing, 38)
+                    }
+                    .frame(height: 56)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .overlay(alignment: .topTrailing) {
                         Button(action: { manager.clearAll() }) {
                             Image(systemName: "trash.fill")
-                                .foregroundColor(.red.opacity(0.8))
-                                .padding(6)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.red.opacity(0.85))
+                                .frame(width: 24, height: 24)
                                 .background(Color.white.opacity(0.1))
                                 .clipShape(Circle())
+                                .onHover { hovering in
+                                    if hovering { NSCursor.pointingHand.push() }
+                                    else { NSCursor.pop() }
+                                }
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, 4)
+                        .help("Vaciar bandeja")
+                        .padding(8)
                     }
-                } else {
-                    EmptyView()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            
             .onDrop(of: [.fileURL], isTargeted: $isTargetedFiles) { providers in
                 return manager.handleDrop(providers: providers)
             }
             
-            //DERECHA: AirDrop
+            // DERECHA: AirDrop
             DropTargetView(
                 isTargeted: $isTargetedAirDrop,
-                isEmpty: true, // AirDrop siempre muestra el texto por defecto
+                isEmpty: true, // AirDrop siempre muestra el estado por defecto
                 icon: "airplayaudio",
-                title: "AirDrop",  
+                title: "AirDrop",
                 subtitle: nil
             ) {
                 EmptyView()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onDrop(of: [.fileURL], isTargeted: $isTargetedAirDrop) { providers in
                 return manager.handleAirDrop(providers: providers)
             }
             
         }
-        .frame(height: 115)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 22)
-        .padding(.top, 12)
-        
+        .padding(.top, 10)
+        .padding(.bottom, 16)
     }
 }
 
@@ -107,48 +109,47 @@ struct DropTargetView<Content: View>: View {
     
     var body: some View {
         ZStack {
-            Color(white: 0.05).clipShape(RoundedRectangle(cornerRadius: 16))
+            Color(white: 0.05)
             
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
                     isTargeted ? Color.blue : Color.white.opacity(0.12),
                     style: StrokeStyle(lineWidth: isTargeted ? 2 : 1.5, dash: [8, 5])
                 )
-                .background(isTargeted ? Color.blue.opacity(0.06) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .animation(.easeInOut, value: isTargeted)
+                .background(isTargeted ? Color.blue.opacity(0.08) : Color.clear)
+                .animation(.easeInOut(duration: 0.15), value: isTargeted)
             
             // Textos base
-            VStack(spacing: 8) {
+            VStack(spacing: 4) {
                 if !isTargeted {
                     Image(systemName: icon)
-                        .font(.system(size: 28))
-                        .foregroundColor(.white.opacity(isTargeted ? 0.8 : 0.25))
+                        .font(.system(size: 22))
+                        .foregroundColor(.white.opacity(0.28))
                     Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white.opacity(isTargeted ? 0.9 : 0.6))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.65))
                     if let subtitle = subtitle {
                         Text(subtitle)
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(isTargeted ? 0.8 : 0.4))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.white.opacity(0.4))
                     }
                 } else {
                     Image(systemName: "tray.and.arrow.down.fill")
-                        .font(.system(size: 32))
+                        .font(.system(size: 24))
                         .foregroundColor(.blue)
                     Text("¡Suelta el archivo aquí!")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12.5, weight: .bold))
                         .foregroundColor(.blue)
                 }
             }
-            .padding()
-            
+            .padding(.horizontal, 12)
             .opacity(isTargeted ? 1 : (isEmpty ? 1 : 0))
             
             // Archivos guardados
             content
-                .padding()
-                .opacity(isTargeted ? 0 : 1)
+                .opacity(isTargeted ? 0 : (isEmpty ? 0 : 1))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

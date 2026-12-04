@@ -41,26 +41,38 @@ class CalendarWidgetManager: ObservableObject, NotchWidget {
 
     private let store = EKEventStore()
     private var refreshTimer: Timer?
+    private var permissionObserverTask: Task<Void, Never>?
+    private var isMonitoringEvents: Bool = false
 
     // MARK: - Ciclo de vida
 
     func activate() {
-        // Ya no pide permiso — consulta el estado centralizado
-        let status = PermissionsManager.shared.calendar
-        
-        if status == .denied {
-            permissionDenied = true
-            return
+        permissionObserverTask?.cancel()
+        permissionObserverTask = Task { @MainActor [weak self] in
+            for await status in PermissionsManager.shared.$calendar.values {
+                guard !Task.isCancelled, let self = self else { break }
+                
+                switch status {
+                case .granted:
+                    self.permissionDenied = false
+                    if !self.isMonitoringEvents {
+                        self.isMonitoringEvents = true
+                        self.loadEvents()
+                        self.scheduleRefresh()
+                    }
+                case .denied:
+                    self.permissionDenied = true
+                case .notDetermined:
+                    break
+                }
+            }
         }
-        
-        if status == .granted {
-            loadEvents()
-            scheduleRefresh()
-        }
-        // Si es .notDetermined, no hacemos nada — el startup sequence se encarga
     }
 
     func deactivate() {
+        permissionObserverTask?.cancel()
+        permissionObserverTask = nil
+        isMonitoringEvents = false
         refreshTimer?.invalidate()
         refreshTimer = nil
         events = []
@@ -114,9 +126,11 @@ class CalendarWidgetManager: ObservableObject, NotchWidget {
 
         let delay = nextMinute.timeIntervalSince(now)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.loadEvents()
+            guard let self = self, self.isMonitoringEvents else { return }
+            self.loadEvents()
             // A partir de aquí, cada 60 s
-            self?.refreshTimer = Timer.scheduledTimer(
+            self.refreshTimer?.invalidate()
+            self.refreshTimer = Timer.scheduledTimer(
                 withTimeInterval: 60,
                 repeats: true
             ) { [weak self] _ in self?.loadEvents() }
