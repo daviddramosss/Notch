@@ -112,11 +112,12 @@ struct DropTargetView<Content: View>: View {
             Color(white: 0.05)
             
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(
-                    isTargeted ? Color.blue : Color.white.opacity(0.12),
-                    style: StrokeStyle(lineWidth: isTargeted ? 2 : 1.5, dash: [8, 5])
+                .fill(Color.blue.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.blue, lineWidth: 2)
                 )
-                .background(isTargeted ? Color.blue.opacity(0.08) : Color.clear)
+                .opacity(isTargeted ? 1 : 0)
                 .animation(.easeInOut(duration: 0.15), value: isTargeted)
             
             // Textos base
