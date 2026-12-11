@@ -37,7 +37,8 @@ struct CameraView: View {
                     .foregroundColor(.white.opacity(0.6))
                 }
             }
-            .frame(width: 92, height: 92)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .aspectRatio(1, contentMode: .fit)
         }
         .buttonStyle(.plain)
     }

@@ -116,6 +116,8 @@ struct NookSettingsSection: View {
                     NotchPreviewBar(
                         widgets: nookWidgets.filter { registry.activeWidgets.contains($0) },
                         widthMap: settings.widgetWidths,
+                        compactWidth: CGFloat(settings.compactExpandedWidth),
+                        adaptiveSingleWidget: settings.adaptiveSingleWidgetWidth,
                         selectedID: $selectedWidgetID
                     )
                     .frame(height: 72)
@@ -336,6 +338,8 @@ struct PinnedAppRow: View {
 struct NotchPreviewBar: View {
     let widgets: [WidgetID]
     let widthMap: [String: Double]
+    let compactWidth: CGFloat
+    let adaptiveSingleWidget: Bool
     @Binding var selectedID: WidgetID?
 
     var body: some View {
@@ -346,8 +350,13 @@ struct NotchPreviewBar: View {
 
             HStack(spacing: 4) {
                 ForEach(widgets, id: \.self) { id in
-                    let rawFraction = widthMap[id.rawValue] ?? 0.3
-                    let fraction = rawFraction * scale
+                    let fraction: Double = {
+                        if widgets.count == 1 {
+                            return adaptiveSingleWidget ? min(1.0, max(0.35, Double(compactWidth) / 720.0)) : 1.0
+                        }
+                        let rawFraction = widthMap[id.rawValue] ?? 0.3
+                        return rawFraction * scale
+                    }()
                     
                     PreviewWidgetCell(
                         id: id,
@@ -434,6 +443,8 @@ struct WidgetWidthEditor: View {
 
     var isFirst: Bool { activeNookWidgets.first == widgetID }
     var isLast:  Bool { activeNookWidgets.last == widgetID }
+    var isSingleWidget: Bool { activeNookWidgets.count == 1 }
+    var stretchableWidgets: [WidgetID] { activeNookWidgets.filter { $0 != .camera } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -445,27 +456,67 @@ struct WidgetWidthEditor: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Ancho en el Notch")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Text("\(Int((settings.widgetWidths[widgetID.rawValue] ?? 0.3) * 100))%")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundColor(.secondary)
-                }
+                if isSingleWidget {
+                    HStack {
+                        Text("Ancho en el Notch")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(settings.adaptiveSingleWidgetWidth ? "\(Int(settings.compactExpandedWidth))px" : "720px")
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
 
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.left.and.right").font(.system(size: 11)).foregroundColor(.secondary)
-                    Slider(
-                        value: Binding(
-                            get: { settings.widgetWidths[widgetID.rawValue] ?? 0.3 },
-                            set: { settings.widgetWidths[widgetID.rawValue] = $0 }
-                        ),
-                        in: 0.10...0.70, step: 0.05
-                    )
-                    Button("Reset") { settings.widgetWidths[widgetID.rawValue] = 0.3 }
-                        .font(.system(size: 11)).buttonStyle(.plain).foregroundColor(.accentColor)
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.left.and.right").font(.system(size: 11)).foregroundColor(.secondary)
+                        Slider(
+                            value: $settings.compactExpandedWidth,
+                            in: 340...720,
+                            step: 10
+                        )
+                        .disabled(!settings.adaptiveSingleWidgetWidth)
+                        Button("Reset") { settings.compactExpandedWidth = 400.0 }
+                            .font(.system(size: 11)).buttonStyle(.plain).foregroundColor(.accentColor)
+                            .disabled(!settings.adaptiveSingleWidgetWidth)
+                    }
+                    .opacity(settings.adaptiveSingleWidgetWidth ? 1.0 : 0.45)
+
+                    if !settings.adaptiveSingleWidgetWidth {
+                        Text("Activa «Ancho compacto con 1 widget» en Apariencia para ajustar el ancho con un solo widget.")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                } else if widgetID == .camera {
+                    Text("El módulo Espejo mantiene una proporción cuadrada fija junto a otros widgets.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else if stretchableWidgets.count <= 1 {
+                    Text("Ocupa automáticamente todo el ancho disponible junto a Espejo.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else {
+                    HStack {
+                        Text("Ancho en el Notch")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("\(Int((settings.widgetWidths[widgetID.rawValue] ?? 0.3) * 100))%")
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.left.and.right").font(.system(size: 11)).foregroundColor(.secondary)
+                        Slider(
+                            value: Binding(
+                                get: { settings.widgetWidths[widgetID.rawValue] ?? 0.3 },
+                                set: { settings.widgetWidths[widgetID.rawValue] = $0 }
+                            ),
+                            in: 0.10...0.70, step: 0.05
+                        )
+                        Button("Reset") { settings.widgetWidths[widgetID.rawValue] = 0.3 }
+                            .font(.system(size: 11)).buttonStyle(.plain).foregroundColor(.accentColor)
+                    }
                 }
             }
 
@@ -541,6 +592,8 @@ struct NowPlayingOptions: View {
             SettingsToggleRow(label: "Mostrar carátula", icon: "photo", isOn: $settings.nowPlayingShowArtwork)
             Divider().padding(.leading, 36)
             SettingsToggleRow(label: "Mostrar controles", icon: "playpause", isOn: $settings.nowPlayingShowControls)
+            Divider().padding(.leading, 36)
+            SettingsToggleRow(label: "Mostrar en notch cerrado", icon: "waveform", isOn: $settings.showCompactNowPlaying)
         }
     }
 }
@@ -550,6 +603,8 @@ struct CalendarOptions: View {
     var body: some View {
         SettingsCard(title: "Calendario", icon: "calendar") {
             SettingsToggleRow(label: "Eventos todo el día", icon: "sun.max", isOn: $settings.calendarShowAllDay)
+            Divider().padding(.leading, 36)
+            SettingsToggleRow(label: "Deslizar para cambiar de día", icon: "hand.draw", isOn: $settings.calendarSwipeDays)
         }
     }
 }
@@ -635,6 +690,21 @@ struct AppearanceSettingsSection: View {
                 SettingsSliderRow(label: "Redondeo de bordes", icon: "square.on.circle", value: $settings.cornerRadius, range: 0...60, step: 2, unit: "px")
             }
             
+            SettingsCard(title: "Modo Minimalista", icon: "sparkles") {
+                SettingsToggleRow(
+                    label: "Música en notch cerrado",
+                    icon: "waveform",
+                    isOn: $settings.showCompactNowPlaying
+                )
+                Divider().padding(.leading, 36)
+                
+                SettingsToggleRow(
+                    label: "Ancho compacto con 1 widget",
+                    icon: "rectangle.center.inset.filled",
+                    isOn: $settings.adaptiveSingleWidgetWidth
+                )
+            }
+            
             HStack {
                 Spacer()
                 
@@ -667,8 +737,11 @@ struct AppearanceSettingsSection: View {
     private func resetAppearanceDefaults() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             settings.useMaterialBackground = true
-            settings.expandedHeight = 165.0 
+            settings.expandedHeight = 165.0
             settings.cornerRadius = 30.0
+            settings.showCompactNowPlaying = true
+            settings.adaptiveSingleWidgetWidth = true
+            settings.compactExpandedWidth = 400.0
         }
     }
 }

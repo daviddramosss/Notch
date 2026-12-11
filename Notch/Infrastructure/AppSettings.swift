@@ -9,7 +9,7 @@ class AppSettings: ObservableObject {
     
     // --------------------------------------------------------
     // 1. ESTADO Y ORDEN DE LOS WIDGETS
-    @AppStorage("enabled_widgets_raw") private var enabledWidgetsRaw: String = "[\"now_playing\", \"calendar\", \"camera\"]"
+    @AppStorage("enabled_widgets_raw") private var enabledWidgetsRaw: String = "[\"now_playing\"]"
     
     var enabledWidgets: [WidgetID] {
         get {
@@ -80,6 +80,7 @@ class AppSettings: ObservableObject {
     
     @AppStorage("cal_days_ahead") var calendarDaysAhead: Int = 1
     @AppStorage("cal_show_allday") var calendarShowAllDay: Bool = true
+    @AppStorage("cal_swipe_days") var calendarSwipeDays: Bool = true
     
     @AppStorage("sys_show_cpu") var systemShowCPU: Bool = true
     @AppStorage("sys_show_ram") var systemShowRAM: Bool = true
@@ -111,6 +112,12 @@ class AppSettings: ObservableObject {
     @AppStorage("launch_at_login") var launchAtLogin: Bool = false
     @AppStorage("show_menu_bar_icon") var showMenuBarIcon: Bool = true
     @AppStorage("useMaterialBackground") var useMaterialBackground: Bool = true
+    
+    // --------------------------------------------------------
+    // 8. MODO MINIMALISTA Y COMPACTO
+    @AppStorage("show_compact_now_playing") var showCompactNowPlaying: Bool = true
+    @AppStorage("adaptive_single_widget_width") var adaptiveSingleWidgetWidth: Bool = true
+    @AppStorage("compact_expanded_width") var compactExpandedWidth: Double = 400.0
 }
 
 // MARK: - ENUMS

@@ -4,12 +4,13 @@ import AppKit
 
 struct DropzoneView: View {
     @StateObject private var manager = DropzoneManager.shared
+    var isCompact: Bool = false
     
     @State private var isTargetedFiles = false
     @State private var isTargetedAirDrop = false
     
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: isCompact ? 12 : 16) {
             
             // IZQUIERDA: Files Tray
             DropTargetView(
@@ -17,7 +18,8 @@ struct DropzoneView: View {
                 isEmpty: manager.items.isEmpty,
                 icon: "tray",
                 title: "Files Tray",
-                subtitle: "Arrastra archivos aquí"
+                subtitle: "Arrastra archivos aquí",
+                cornerRadius: isCompact ? 22 : 16
             ) {
                 if !manager.items.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -73,7 +75,8 @@ struct DropzoneView: View {
                 isEmpty: true, // AirDrop siempre muestra el estado por defecto
                 icon: "airplayaudio",
                 title: "AirDrop",
-                subtitle: nil
+                subtitle: nil,
+                cornerRadius: isCompact ? 22 : 16
             ) {
                 EmptyView()
             }
@@ -83,9 +86,9 @@ struct DropzoneView: View {
             
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 22)
-        .padding(.top, 10)
-        .padding(.bottom, 16)
+        .padding(.horizontal, isCompact ? 18 : 22)
+        .padding(.top, isCompact ? 4 : 10)
+        .padding(.bottom, isCompact ? 18 : 16)
     }
 }
 
@@ -96,14 +99,24 @@ struct DropTargetView<Content: View>: View {
     let icon: String
     let title: String
     let subtitle: String?
+    let cornerRadius: CGFloat
     let content: Content
     
-    init(isTargeted: Binding<Bool>, isEmpty: Bool, icon: String, title: String, subtitle: String?, @ViewBuilder content: () -> Content) {
+    init(
+        isTargeted: Binding<Bool>,
+        isEmpty: Bool,
+        icon: String,
+        title: String,
+        subtitle: String?,
+        cornerRadius: CGFloat = 16,
+        @ViewBuilder content: () -> Content
+    ) {
         self._isTargeted = isTargeted
         self.isEmpty = isEmpty
         self.icon = icon
         self.title = title
         self.subtitle = subtitle
+        self.cornerRadius = cornerRadius
         self.content = content()
     }
     
@@ -111,10 +124,10 @@ struct DropTargetView<Content: View>: View {
         ZStack {
             Color(white: 0.05)
             
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(Color.blue.opacity(0.08))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(Color.blue, lineWidth: 2)
                 )
                 .opacity(isTargeted ? 1 : 0)
@@ -133,6 +146,7 @@ struct DropTargetView<Content: View>: View {
                         Text(subtitle)
                             .font(.system(size: 10.5))
                             .foregroundColor(.white.opacity(0.4))
+                            .multilineTextAlignment(.center)
                     }
                 } else {
                     Image(systemName: "tray.and.arrow.down.fill")
@@ -151,6 +165,6 @@ struct DropTargetView<Content: View>: View {
                 .opacity(isTargeted ? 0 : (isEmpty ? 0 : 1))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }

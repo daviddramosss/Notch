@@ -35,14 +35,27 @@ class CalendarWidgetManager: ObservableObject, NotchWidget {
     let title  = "Calendario"
     let requiresPermission = true
 
-    @Published var isEnabled:      Bool             = true
-    @Published var events:         [CalendarEvent]  = []
-    @Published var permissionDenied: Bool           = false
+    @Published var isEnabled:        Bool             = true
+    @Published var events:           [CalendarEvent]  = []
+    @Published var permissionDenied: Bool             = false
+    @Published var selectedDayOffset: Int             = 0
+
+    var selectedDate: Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .day, value: selectedDayOffset, to: today) ?? today
+    }
+
+    var isViewingToday: Bool {
+        selectedDayOffset == 0
+    }
 
     private let store = EKEventStore()
     private var refreshTimer: Timer?
     private var permissionObserverTask: Task<Void, Never>?
+    private var settingsCancellable: AnyCancellable?
     private var isMonitoringEvents: Bool = false
+    private var lastShowAllDay: Bool = AppSettings.shared.calendarShowAllDay
 
     // MARK: - Ciclo de vida
 
@@ -67,26 +80,63 @@ class CalendarWidgetManager: ObservableObject, NotchWidget {
                 }
             }
         }
+
+        settingsCancellable?.cancel()
+        lastShowAllDay = AppSettings.shared.calendarShowAllDay
+        settingsCancellable = AppSettings.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    if !AppSettings.shared.calendarSwipeDays && self.selectedDayOffset != 0 {
+                        self.resetToToday()
+                    }
+                    let currentShowAllDay = AppSettings.shared.calendarShowAllDay
+                    if currentShowAllDay != self.lastShowAllDay {
+                        self.lastShowAllDay = currentShowAllDay
+                        self.loadEvents()
+                    }
+                }
+            }
     }
 
     func deactivate() {
         permissionObserverTask?.cancel()
         permissionObserverTask = nil
+        settingsCancellable?.cancel()
+        settingsCancellable = nil
         isMonitoringEvents = false
         refreshTimer?.invalidate()
         refreshTimer = nil
+        selectedDayOffset = 0
         events = []
     }
 
+    // MARK: - Navegación de días
+
+    func selectDay(offset: Int) {
+        guard offset != selectedDayOffset else { return }
+        selectedDayOffset = offset
+        loadEvents()
+    }
+
+    func shiftDays(by delta: Int) {
+        guard delta != 0 else { return }
+        selectDay(offset: selectedDayOffset + delta)
+    }
+
+    func resetToToday() {
+        selectDay(offset: 0)
+    }
 
     // MARK: - Carga de eventos
 
     private func loadEvents() {
-        let calendar = Calendar.current
-        let startOfDay = calendar.startOfDay(for: Date())
+        guard isMonitoringEvents else { return }
 
-        // Busca desde ahora hasta el final del día
-        // pero también incluye eventos en curso que empezaron antes
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: selectedDate)
+
         guard let endOfDay = calendar.date(
             byAdding: .day, value: 1, to: startOfDay
         ) else { return }
@@ -97,7 +147,9 @@ class CalendarWidgetManager: ObservableObject, NotchWidget {
             calendars: nil  // nil = todos los calendarios activos
         )
 
+        let showAllDay = AppSettings.shared.calendarShowAllDay
         let raw = store.events(matching: predicate)
+            .filter { showAllDay || !$0.isAllDay }
             .sorted { $0.startDate < $1.startDate }
 
         DispatchQueue.main.async { [weak self] in

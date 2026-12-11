@@ -61,6 +61,13 @@ class WidgetRegistry: ObservableObject {
         managers[id]
     }
     
+    /// Widgets activos en la pestaña Nook respetando el orden configurado por el usuario.
+    var activeNookWidgets: [WidgetID] {
+        orderedWidgets.filter {
+            activeWidgets.contains($0) && ($0 == .nowPlaying || $0 == .calendar || $0 == .camera)
+        }
+    }
+    
     // MARK: - Ciclo de vida
     
     private func activate(_ id: WidgetID) {

@@ -23,6 +23,7 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     @Published var artist: String = ""
     @Published var album: String = ""
     @Published var artwork: NSImage? = nil
+    @Published var artworkAccentColor: Color = .white
     @Published var isPlaying: Bool = false
     @Published var elapsed: Double = 0
     @Published var duration: Double = 0
@@ -260,10 +261,13 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
                   error == nil,
                   let image = NSImage(data: data) else { return }
             
+            let accentColor = Self.extractVibrantAccentColor(from: image)
+            
             DispatchQueue.main.async {
                 // [FIX-1.3] ¿Sigue siendo la misma pista que pidió esta descarga?
                 guard self.artworkFetchGeneration == generation else { return }
                 self.artwork = image
+                self.artworkAccentColor = accentColor
             }
         }.resume()
     }
@@ -287,13 +291,16 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
             var error: NSDictionary?
             let descriptor = scriptObject.executeAndReturnError(&error)
             let data = descriptor.data
+            let loadedImage = NSImage(data: data)
+            let accentColor = loadedImage.map { Self.extractVibrantAccentColor(from: $0) }
             
             DispatchQueue.main.async {
                 // [FIX-1.3] Comprobación tardía tras recibir el resultado
                 guard self.artworkFetchGeneration == generation else { return }
                 
-                if let image = NSImage(data: data) {
+                if let image = loadedImage {
                     self.artwork = image
+                    self.artworkAccentColor = accentColor ?? .white
                 } else {
                     // Fallback a iTunes Search API — pasa la misma generación
                     self.fetchArtworkFromiTunes(
@@ -414,11 +421,126 @@ class NowPlayingManager: NSObject, ObservableObject, NotchWidget {
     
     private func clear() {
         songTitle = ""; artist = ""; album = ""; artwork = nil
+        artworkAccentColor = .white
         isPlaying = false; elapsed = 0; duration = 0
         trackStartDate = nil; trackElapsedAtStart = 0; source = .none
         currentTrackKey = ""
         artworkFetchGeneration &+= 1  // Invalida cualquier fetch en vuelo al limpiar
         canControlPlayback = false
+    }
+    
+    // MARK: - Extracción de Color Dominante de la Carátula
+    private static func extractVibrantAccentColor(from image: NSImage) -> Color {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return .white
+        }
+        
+        let size = 16
+        let bytesPerRow = size * 4
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: &pixels,
+            width: size,
+            height: size,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return .white
+        }
+        
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: size, height: size))
+        
+        struct HueBucket {
+            var weight: Double = 0
+            var r: Double = 0
+            var g: Double = 0
+            var b: Double = 0
+        }
+        
+        var buckets = Array(repeating: HueBucket(), count: 12)
+        var fallbackWeight: Double = 0
+        var fallbackR: Double = 0
+        var fallbackG: Double = 0
+        var fallbackB: Double = 0
+        
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let a = Double(pixels[i + 3]) / 255.0
+            guard a > 0.5 else { continue }
+            let r = Double(pixels[i]) / 255.0
+            let g = Double(pixels[i + 1]) / 255.0
+            let b = Double(pixels[i + 2]) / 255.0
+            
+            let maxC = max(r, g, b)
+            let minC = min(r, g, b)
+            let delta = maxC - minC
+            let brightness = maxC
+            let saturation = maxC > 0 ? delta / maxC : 0
+            
+            guard brightness > 0.18 else { continue }
+            
+            fallbackWeight += brightness
+            fallbackR += r * brightness
+            fallbackG += g * brightness
+            fallbackB += b * brightness
+            
+            guard saturation > 0.22 else { continue }
+            
+            var hue: Double = 0
+            if delta > 0 {
+                if maxC == r {
+                    hue = ((g - b) / delta).truncatingRemainder(dividingBy: 6)
+                } else if maxC == g {
+                    hue = ((b - r) / delta) + 2
+                } else {
+                    hue = ((r - g) / delta) + 4
+                }
+                hue /= 6.0
+                if hue < 0 { hue += 1.0 }
+            }
+            
+            let bucketIndex = min(11, Int(hue * 12.0))
+            let weight = (saturation * saturation) * (0.4 + 0.6 * brightness)
+            buckets[bucketIndex].weight += weight
+            buckets[bucketIndex].r += r * weight
+            buckets[bucketIndex].g += g * weight
+            buckets[bucketIndex].b += b * weight
+        }
+        
+        let baseR: Double
+        let baseG: Double
+        let baseB: Double
+        
+        if let best = buckets.max(by: { $0.weight < $1.weight }), best.weight > 0.05 {
+            baseR = best.r / best.weight
+            baseG = best.g / best.weight
+            baseB = best.b / best.weight
+        } else if fallbackWeight > 0 {
+            baseR = fallbackR / fallbackWeight
+            baseG = fallbackG / fallbackWeight
+            baseB = fallbackB / fallbackWeight
+        } else {
+            return .white
+        }
+        
+        let nsColor = NSColor(srgbRed: baseR, green: baseG, blue: baseB, alpha: 1.0)
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var v: CGFloat = 0
+        var alpha: CGFloat = 1
+        nsColor.getHue(&h, saturation: &s, brightness: &v, alpha: &alpha)
+        
+        // Portadas en blanco y negro o muy neutras usan blanco limpio sobre el notch negro
+        if s < 0.14 {
+            return .white
+        }
+        
+        let boostedBrightness = max(v, 0.84)
+        let boostedSaturation = min(max(s * 1.15, 0.52), 0.95)
+        return Color(hue: Double(h), saturation: Double(boostedSaturation), brightness: Double(boostedBrightness))
     }
     
     func makeView() -> some View { NowPlayingView().environmentObject(self) }

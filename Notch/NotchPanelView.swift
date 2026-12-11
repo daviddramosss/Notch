@@ -8,52 +8,153 @@ struct NotchPanelView: View {
     @EnvironmentObject var registry: WidgetRegistry
     @ObservedObject var settings = AppSettings.shared
     
+    private var activeNookWidgets: [WidgetID] {
+        registry.activeNookWidgets
+    }
+    
+    private var isSingleWidgetCompact: Bool {
+        viewModel.isSingleWidgetCompactMode(
+            activeNookWidgets: activeNookWidgets,
+            adaptiveSingleWidget: settings.adaptiveSingleWidgetWidth
+        )
+    }
+    
+    private var currentWidth: CGFloat {
+        viewModel.currentWidth(
+            activeNookWidgets: activeNookWidgets,
+            adaptiveSingleWidget: settings.adaptiveSingleWidgetWidth
+        )
+    }
+    
+    private var currentCardHeight: CGFloat {
+        viewModel.isExpanded
+            ? viewModel.cardHeight(activeNookWidgets: activeNookWidgets, adaptiveSingleWidget: settings.adaptiveSingleWidgetWidth)
+            : viewModel.collapsedHeight
+    }
+    
+    private var totalHeight: CGFloat {
+        viewModel.currentHeight(
+            activeNookWidgets: activeNookWidgets,
+            adaptiveSingleWidget: settings.adaptiveSingleWidgetWidth
+        )
+    }
+    
+    private var cardCornerRadius: CGFloat {
+        guard viewModel.isExpanded else { return 12 }
+        if isSingleWidgetCompact {
+            return max(42, CGFloat(settings.cornerRadius))
+        }
+        return CGFloat(settings.cornerRadius)
+    }
+    
+    private var topCornerRadius: CGFloat {
+        guard viewModel.isExpanded else { return 0 }
+        return cardCornerRadius
+    }
+    
+    /// Desplaza ligeramente el borde superior de la tarjeta por encima del límite superior
+    /// de la pantalla para que la parte superior quede más alta e integrada en el bisel,
+    /// sin mover el contenido interior.
+    private var topOvershoot: CGFloat {
+        guard viewModel.isExpanded else { return 0 }
+        return topCornerRadius * 0.38
+    }
+    
+    private var cardShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: topCornerRadius,
+            bottomLeadingRadius: cardCornerRadius,
+            bottomTrailingRadius: cardCornerRadius,
+            topTrailingRadius: topCornerRadius,
+            style: .continuous
+        )
+    }
+    
     var body: some View {
-        ZStack(alignment: .top) {
-            Group {
-                if settings.useMaterialBackground {
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .environment(\.colorScheme, .dark)
-                } else {
-                    Color.black
+        VStack(spacing: viewModel.floatingDockGap) {
+            ZStack(alignment: .bottom) {
+                ZStack(alignment: .top) {
+                    panelBackground
+                    
+                    Group {
+                        if viewModel.isExpanded {
+                            expandedContent
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        } else if viewModel.isCompactNowPlayingActive,
+                                  let nowPlayingManager = registry.manager(for: .nowPlaying) as? NowPlayingManager {
+                            CompactNowPlayingView(
+                                notchWidth: viewModel.collapsedWidth,
+                                wingWidth: viewModel.compactWingWidth,
+                                height: viewModel.collapsedHeight,
+                                isPanelExpanded: viewModel.isExpanded
+                            )
+                            .environmentObject(nowPlayingManager)
+                            .transition(.opacity)
+                        }
+                    }
+                    .frame(width: currentWidth, height: currentCardHeight, alignment: .top)
+                    .padding(.top, topOvershoot)
                 }
-            }
-            .clipShape(
-                .rect(
-                    bottomLeadingRadius: viewModel.isExpanded ? settings.cornerRadius : 12,
-                    bottomTrailingRadius: viewModel.isExpanded ? settings.cornerRadius : 12,
-                    style: .continuous
+                .frame(width: currentWidth, height: currentCardHeight + topOvershoot, alignment: .top)
+                .clipShape(cardShape)
+                .overlay(
+                    cardShape
+                        .strokeBorder(
+                            Color.white.opacity(viewModel.isExpanded ? 0.12 : 0),
+                            lineWidth: 0.75
+                        )
                 )
-            )
+            }
+            .frame(width: currentWidth, height: currentCardHeight, alignment: .bottom)
+            .clipped()
             
-            if viewModel.isExpanded {
-                expandedContent
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+            if viewModel.isExpanded && isSingleWidgetCompact {
+                FloatingCompactDock(
+                    selectedTab: $viewModel.selectedTab,
+                    isPinned: $viewModel.isPinned,
+                    useMaterialBackground: settings.useMaterialBackground,
+                    onOpenSettings: openSettings
+                )
+                .frame(height: viewModel.floatingDockHeight)
+                .padding(.bottom, viewModel.floatingDockBottomMargin)
+                .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
             }
         }
-        .frame(
-            width: viewModel.isExpanded ? 720 : viewModel.collapsedWidth,
-            height: viewModel.isExpanded ? settings.expandedHeight : viewModel.collapsedHeight
-        )
+        .frame(width: currentWidth, height: totalHeight, alignment: .top)
         .ignoresSafeArea()
-        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: viewModel.isExpanded)
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: viewModel.isExpanded)
+        .animation(.easeInOut(duration: 0.24), value: viewModel.isCompactNowPlayingActive)
+        .animation(.easeInOut(duration: 0.24), value: currentWidth)
+    }
+    
+    @ViewBuilder
+    private var panelBackground: some View {
+        if viewModel.isExpanded && settings.useMaterialBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+        } else {
+            Color.black
+        }
     }
     
     private var expandedContent: some View {
         VStack(spacing: 0) {
-            header
-                .frame(height: 28)
-                .padding(.horizontal, 22)
-                .padding(.top, 12)
+            if !isSingleWidgetCompact {
+                header
+                    .frame(height: 28)
+                    .padding(.horizontal, max(22, topCornerRadius * 0.72))
+                    .padding(.top, 12)
+            }
             
             Group {
                 if viewModel.selectedTab == .nook {
                     nookContent
                 } else {
-                    DropzoneView()
+                    DropzoneView(isCompact: isSingleWidgetCompact)
                 }
             }
+            .padding(.top, isSingleWidgetCompact ? max(24, viewModel.collapsedHeight - 2) : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
         }
@@ -61,12 +162,9 @@ struct NotchPanelView: View {
     }
     
     private var nookContent: some View {
-        let activeNookWidgets = registry.orderedWidgets.filter {
-            registry.activeWidgets.contains($0) && ($0 == .nowPlaying || $0 == .calendar || $0 == .camera)
-        }
-        
-        let innerWidth: CGFloat = 680
-        let cameraWidth: CGFloat = 92
+        let horizontalPadding: CGFloat = isSingleWidgetCompact ? 18 : 20
+        let innerWidth: CGFloat = max(120, currentWidth - (horizontalPadding * 2))
+        let cameraWidth: CGFloat = isSingleWidgetCompact ? 104 : 92
         let dividerWidth: CGFloat = 16
         let totalDividersWidth = CGFloat(max(0, activeNookWidgets.count - 1)) * dividerWidth
         
@@ -110,9 +208,9 @@ struct NotchPanelView: View {
         }
         .frame(width: innerWidth)
         .frame(maxHeight: .infinity)
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 16)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, isSingleWidgetCompact ? 4 : 10)
+        .padding(.bottom, isSingleWidgetCompact ? 16 : 16)
     }
     
     private var header: some View {
@@ -156,10 +254,7 @@ struct NotchPanelView: View {
                 .buttonStyle(.plain)
                 .help(viewModel.isPinned ? "Desfijar panel" : "Fijar panel abierto")
                 
-                Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    NotificationCenter.default.post(name: NSNotification.Name("OpenSettingsWindow"), object: nil)
-                } label: {
+                Button(action: openSettings) {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 15))
                         .foregroundColor(.white.opacity(0.5))
@@ -175,12 +270,18 @@ struct NotchPanelView: View {
         }
     }
     
+    private func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: NSNotification.Name("OpenSettingsWindow"), object: nil)
+    }
+    
     @ViewBuilder
     private func widgetView(for id: WidgetID) -> some View {
         switch id {
         case .nowPlaying:
             if let manager = registry.manager(for: id) as? NowPlayingManager {
-                NowPlayingView().environmentObject(manager)
+                NowPlayingView(isCompactSingleWidget: isSingleWidgetCompact)
+                    .environmentObject(manager)
             }
         case .calendar:
             if let manager = registry.manager(for: id) as? CalendarWidgetManager {
@@ -191,6 +292,114 @@ struct NotchPanelView: View {
                 CameraView().environmentObject(manager)
             }
         default: EmptyView()
+        }
+    }
+}
+
+// MARK: - Píldora Flotante Inferior (Modo Compacto de 1 Widget)
+struct FloatingCompactDock: View {
+    @Binding var selectedTab: NotchTab
+    @Binding var isPinned: Bool
+    let useMaterialBackground: Bool
+    let onOpenSettings: () -> Void
+    
+    @State private var hoveredID: String? = nil
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            dockButton(
+                id: "nook",
+                icon: "house.fill",
+                isActive: selectedTab == .nook,
+                help: "Nook"
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .nook }
+            }
+            
+            dockButton(
+                id: "tray",
+                icon: "tray.fill",
+                isActive: selectedTab == .tray,
+                help: "Tray"
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .tray }
+            }
+            
+            Rectangle()
+                .fill(Color.white.opacity(0.18))
+                .frame(width: 1, height: 14)
+                .padding(.horizontal, 3)
+            
+            dockButton(
+                id: "pin",
+                icon: isPinned ? "pin.fill" : "pin",
+                isActive: isPinned,
+                activeColor: .accentColor,
+                rotation: isPinned ? 0 : 45,
+                help: isPinned ? "Desfijar panel" : "Fijar panel abierto"
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) { isPinned.toggle() }
+            }
+            
+            dockButton(
+                id: "settings",
+                icon: "gearshape.fill",
+                isActive: false,
+                help: "Ajustes",
+                action: onOpenSettings
+            )
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(
+            Group {
+                if useMaterialBackground {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .dark)
+                } else {
+                    Capsule()
+                        .fill(Color.black)
+                }
+            }
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.32), radius: 8, x: 0, y: 3)
+    }
+    
+    private func dockButton(
+        id: String,
+        icon: String,
+        isActive: Bool,
+        activeColor: Color = .white,
+        rotation: Double = 0,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(isActive ? activeColor : .white.opacity(hoveredID == id ? 0.95 : 0.6))
+                .rotationEffect(.degrees(rotation))
+                .frame(width: 34, height: 28)
+                .background(
+                    Capsule()
+                        .fill(
+                            isActive
+                                ? Color.white.opacity(0.22)
+                                : (hoveredID == id ? Color.white.opacity(0.1) : Color.clear)
+                        )
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { hovering in
+            hoveredID = hovering ? id : (hoveredID == id ? nil : hoveredID)
+            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
     }
 }
