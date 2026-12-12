@@ -12,14 +12,18 @@ cd "$PROJECT_DIR"
 SCHEME="NotchPanel"
 PROJECT="Notch.xcodeproj"
 CONFIGURATION="Release"
-BUILD_DIR="$PROJECT_DIR/build"
+# Usamos /tmp para evitar atributos extendidos de iCloud/Desktop que rompen codesign
+BUILD_DIR="$(mktemp -d /tmp/NotchPanelBuild.XXXXXX)"
+trap 'rm -rf "$BUILD_DIR"' EXIT
+
 ARCHIVE_PATH="$BUILD_DIR/NotchPanel.xcarchive"
 DMG_STAGING="$BUILD_DIR/dmg_staging"
 DMG_NAME="NotchPanel.dmg"
+TEMP_DMG="$BUILD_DIR/$DMG_NAME"
 FINAL_DMG="$PROJECT_DIR/$DMG_NAME"
 
 echo "==> 1. Purgando caché de compilación..."
-rm -rf "$BUILD_DIR"
+rm -rf "$PROJECT_DIR/build"
 rm -f "$FINAL_DMG"
 xcodebuild clean \
     -project "$PROJECT" \
@@ -45,7 +49,10 @@ fi
 echo "==> 3. Preparando aplicación y resolviendo firma de código..."
 mkdir -p "$DMG_STAGING"
 APP_TARGET="$DMG_STAGING/NotchPanel.app"
-cp -R "$APP_SOURCE" "$APP_TARGET"
+# ditto --norsrc copia el bundle sin resource forks ni metadatos de Finder
+ditto --norsrc "$APP_SOURCE" "$APP_TARGET"
+xattr -cr "$APP_TARGET"
+find "$APP_TARGET" -name '.DS_Store' -delete
 
 # Detección automática de identidad de firma (Developer ID > Apple Development > Ad-hoc)
 SIGNING_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -n 1 | awk -F '"' '{print $2}' || true)
@@ -71,10 +78,10 @@ hdiutil create \
     -srcfolder "$DMG_STAGING" \
     -ov \
     -format UDZO \
-    "$FINAL_DMG"
+    "$TEMP_DMG"
+
+mv "$TEMP_DMG" "$FINAL_DMG"
 
 echo "==> 6. Limpiando archivos temporales..."
-rm -rf "$DMG_STAGING"
-
 echo "==> Proceso completado con éxito:"
 echo "    Instalador: $FINAL_DMG"

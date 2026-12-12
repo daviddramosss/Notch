@@ -38,7 +38,11 @@ struct DropzoneView: View {
                                         .frame(width: 58)
                                 }
                                 .foregroundColor(.white)
-                                .onDrag { return NSItemProvider(object: item.url as NSURL) }
+                                .onDrag {
+                                    let provider = NSItemProvider(object: item.url as NSURL)
+                                    provider.suggestedName = item.title
+                                    return provider
+                                }
                             }
                         }
                         .padding(.leading, 14)
@@ -75,10 +79,18 @@ struct DropzoneView: View {
                 isEmpty: true, // AirDrop siempre muestra el estado por defecto
                 icon: "airplayaudio",
                 title: "AirDrop",
-                subtitle: nil,
+                subtitle: airDropSubtitle,
                 cornerRadius: isCompact ? 22 : 16
             ) {
                 EmptyView()
+            }
+            .contentShape(RoundedRectangle(cornerRadius: isCompact ? 22 : 16, style: .continuous))
+            .onTapGesture {
+                manager.shareTrayItemsOrPickFilesForAirDrop()
+            }
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() }
+                else { NSCursor.pop() }
             }
             .onDrop(of: [.fileURL], isTargeted: $isTargetedAirDrop) { providers in
                 return manager.handleAirDrop(providers: providers)
@@ -89,6 +101,16 @@ struct DropzoneView: View {
         .padding(.horizontal, isCompact ? 18 : 22)
         .padding(.top, isCompact ? 4 : 10)
         .padding(.bottom, isCompact ? 18 : 16)
+    }
+    
+    private var airDropSubtitle: String? {
+        if let status = manager.airDropStatus {
+            return status
+        }
+        if !manager.items.isEmpty {
+            return "Clic para enviar (\(manager.items.count))"
+        }
+        return "Arrastra o haz clic"
     }
 }
 
